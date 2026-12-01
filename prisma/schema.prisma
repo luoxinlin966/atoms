@@ -1,0 +1,44 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String // 浏览器指纹
+  title     String
+  summary   String?  @db.Text
+  data      String   @db.LongText
+  blocks    String   @db.LongText // AppSpec JSON
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  apps App[]
+
+  @@index([userId, updatedAt])
+}
+
+model App {
+  id         String   @id @default(cuid())
+  title      String
+  summary    String?  @db.Text
+  data       String   @db.LongText
+  blocks     String   @db.LongText
+  parentId   String?
+  shareToken String?  @unique
+  userId     String?
+  sessionId  String?
+  createdAt  DateTime @default(now())
+
+  parent  App?     @relation("AppVersions", fields: [parentId], references: [id], onDelete: SetNull)
+  children App[]   @relation("AppVersions")
+  session Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([parentId])
+  @@index([userId, createdAt])
+  @@index([sessionId])
+}

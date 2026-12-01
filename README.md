@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Atoms Demo — 数据 → 应用
 
-## Getting Started
+Next.js 15 全栈 Demo：粘贴数据 → 硬编排多 Agent → blocks 应用（App 视图 + Sandpack），支持迭代、修复、版本、分享。
 
-First, run the development server:
+## 快速开始
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+cp .env.example .env   # 填 LLM_* 与 DATABASE_URL（MySQL）
+pnpm install
+pnpm db:push
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+离线评测（不调 LLM）：
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm eval
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 能力清单
 
-## Learn More
+1. **报错自动修复闭环**：zod/质量闸门失败 → `/api/repair` 喂回模型；渲染 ErrorBoundary 可一键修复  
+2. **硬编排多 Agent**：分析师 → 设计师 → 工程师，三次真实 LLM 调用  
+3. **扩展 block**：stat / chart / table / insight / form / filter / sparkline / map  
+4. **版本历史**：`parentId` 链，保存后可切换 v1/v2…  
+5. **布局编辑**：拖拽排序 + colSpan（3/4/6/8/12）  
+6. **流式 data-step**：角色徽章精确点亮  
+7. **炫技示例**：冷启动一键打开完整应用（不调模型）  
+8. **导出 ZIP**：index.html + app.js + app.json  
+9. **Diff 迭代**：保留未改 block 的提示 + 前端 diff 摘要  
+10. **多数据源**：粘贴 / CSV·JSON 上传 / 公开 URL 拉取  
+11. **数据画像**：字段类型、空值率、样本  
+12. **图表质量闸门**：空 series 等阻断并进入修复  
+13. **分享 Fork**：只读分享页 +「Fork 再生成」  
+14. **评测集**：`eval/fixtures.json` + `pnpm eval`  
+15. **轻量鉴权**：`shareToken`，完整链接 ` /s/[id]?token=... `
 
-To learn more about Next.js, take a look at the following resources:
+## 技术栈
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Next.js 15 · Vercel AI SDK · Sandpack · Prisma(MySQL) · shadcn/ui · zod · ECharts CDN

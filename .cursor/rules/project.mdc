@@ -1,0 +1,26 @@
+---
+description: Atoms 项目强制规则（安全红线 + 核心架构决策）
+globs: "**/*"
+alwaysApply: true
+---
+
+# 项目强制规则
+
+这是「数据 → 应用」生成器的笔试 Demo（Next.js 15 全栈）。完整上下文见根目录 `AGENTS.md` 与 `README.md`。
+
+## 必须遵守的架构决策
+- 模型只输出结构化 JSON：`{ title, summary, blocks: [...] }`，block 类型四种 `stat`/`chart`/`table`/`insight`（开放可扩展），绝不输出完整代码。
+- 多阶段 Agent 软编排：SYSTEM_PROMPT 内角色链（数据分析师 → 图表设计师 → 前端工程师），由 `lib/agent-steps.ts` 可扩展数组定义。
+- 代码由 `lib/codegen.ts` 确定性生成（固定模板 + 注入 blocks），不是模型生成。
+
+## 安全红线（违反即返工）
+- LLM API key 只能在 `/api/chat` 服务端，绝不返回前端。
+- 生成内容只在 Sandpack 沙箱运行，禁止在主页面 `eval` / `dangerouslySetInnerHTML` 渲染生成内容。
+- `/api/chat` 返回的 JSON 用 zod 校验。
+
+## 技术栈（不可更换）
+Next.js 15 App Router + TS、Vercel AI SDK（ai/@ai-sdk/openai/@ai-sdk/react）、Sandpack（@codesandbox/sandpack-react，static 模板）、ECharts 5（CDN）、Prisma + PostgreSQL、shadcn/ui + Tailwind（浅色）、pnpm。
+
+## 规范
+- Git 提交用中文，语义化。
+- 全 TypeScript 严格模式。

@@ -1,0 +1,28 @@
+[
+  {
+    "id": "sales-json",
+    "name": "月度销售 JSON",
+    "data": "{\n  \"months\": [\"1月\", \"2月\", \"3月\", \"4月\", \"5月\", \"6月\"],\n  \"revenue\": [120000, 135000, 98000, 156000, 172000, 189000],\n  \"categories\": [\n    { \"name\": \"电子\", \"sales\": 420000 },\n    { \"name\": \"服饰\", \"sales\": 280000 }\n  ]\n}"
+  },
+  {
+    "id": "users-csv",
+    "name": "用户增长 CSV",
+    "data": "week,new_users,retained,churn_rate\nW1,1200,840,0.12\nW2,1350,945,0.11\nW3,1100,770,0.14\nW4,1600,1200,0.09"
+  },
+  {
+    "id": "ops-text",
+    "name": "运营文字描述",
+    "data": "本地生活 App 近 30 天日活从 8.2 万到 9.6 万；付费转化 3.2%；城市：上海杭州成都最好。"
+  },
+  {
+    "id": "geo-json",
+    "name": "城市分布",
+    "data": "{\n  \"cities\": [\n    { \"name\": \"上海\", \"gmv\": 320, \"lat\": 31.2, \"lng\": 121.5 },\n    { \"name\": \"杭州\", \"gmv\": 260, \"lat\": 30.3, \"lng\": 120.2 },\n    { \"name\": \"成都\", \"gmv\": 210, \"lat\": 30.6, \"lng\": 104.1 }\n  ]\n}"
+  },
+  {
+    "id": "showcase-offline",
+    "name": "离线炫技（不调模型）",
+    "offline": true,
+    "expectBlocksMin": 8
+  }
+]
