@@ -4,6 +4,8 @@ import type { SkillDefinition } from "./types";
 
 export type CompareDashboardInput = {
   userData: string;
+  /** 首次生成可选：用户对对比口径 / 关注指标的说明 */
+  userIntent?: string;
   iterate?: { intent: string; currentSpec: AppSpec };
 };
 
@@ -35,6 +37,7 @@ export const compareDashboardSkill: SkillDefinition<
       writer: ctx.writer,
       model: ctx.model,
       userData: input.userData,
+      userIntent: input.userIntent,
       iterate: input.iterate,
       abortSignal: ctx.abortSignal,
       variant: "compare",

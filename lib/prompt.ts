@@ -42,12 +42,15 @@ block 类型：
 export const COMPARE_BOARD_CONTRACT = `
 【对比看板专项】
 用户数据含两段：===BASELINE===（基准/本期/A）与 ===COMPARE===（对比/上期/B）。
-必须产出「差异叙事」而非两份独立报告：
-- 至少 3 个 stat：含绝对值或差值，trend 写清相对变化（如 +9.9% / -3%）
-- 至少 1 个双系列 chart（series 名标明基准 vs 对比，bar 或 line）
+必须产出「实体/指标对比」而非「接口信封快照 diff」：
+- 忽略分页/信封字段：page、pages、per_page、total、sourceid、lastupdated、latitude、longitude、generationtime_ms、utc_offset_seconds 等
+- 优先对齐业务维度：年份/日期、国家/城市、品类、指标 value / temperature / precipitation 等
+- 至少 3 个 stat：含绝对值或差值，trend 写清相对变化（如 +9.9% / -3%）；禁止全是 0 差异除非两边业务指标真相同
+- 至少 1 个双系列 chart（series 名标明基准 vs 对比，如「中国 vs 美国」或「北京 vs 上海」）
 - 至少 1 个 table：并排或差值列（维度 | 基准 | 对比 | 差值）
 - 至少 1 个 insight：总结上升/下降驱动与行动建议
 - 可含 filter；禁止 form；数字必须两边都能对上，禁止编造。
+- 标题应体现对比对象（如「中美 GDP」「京沪气温」），不要写「数据快照差异」。
 `.trim();
 
 export function buildSystemPrompt(): string {

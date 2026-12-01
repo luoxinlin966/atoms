@@ -208,6 +208,8 @@ export async function runHardAgentPipeline(options: {
   writer: UIMessageStreamWriter;
   model: LlmModel;
   userData: string;
+  /** 首次生成时的可选使用意图（口径 / 关注指标 / 图表偏好） */
+  userIntent?: string;
   /** 迭代模式：带上现有 spec + 用户意图，不重跑前两步 */
   iterate?: { intent: string; currentSpec: AppSpec };
   abortSignal?: AbortSignal;
@@ -218,11 +220,16 @@ export async function runHardAgentPipeline(options: {
     writer,
     model,
     userData,
+    userIntent,
     iterate,
     abortSignal,
     variant = "report",
   } = options;
   const isCompare = variant === "compare";
+  const goal = userIntent?.trim() || "";
+  const goalBlock = goal
+    ? `\n\n【用户意图】（优先服从）\n${goal}`
+    : "";
 
   if (iterate) {
     return runIterateAgent({ writer, model, userData, iterate, abortSignal });
@@ -242,16 +249,16 @@ export async function runHardAgentPipeline(options: {
     prefix: `\n\n${AGENT_STEPS[0].marker}\n`,
     abortSignal,
     system: isCompare
-      ? "你是对比分析师。数据含 ===BASELINE===（基准/A）与 ===COMPARE===（对比/B）。对齐同名维度，算差值与相对变化；指出上升/下降驱动。不要输出 blocks JSON，不要写前端代码。用中文，简洁有据。"
+      ? "你是对比分析师。数据含 ===BASELINE===（基准/A）与 ===COMPARE===（对比/B）。对齐业务维度（日期/年份、国家/城市、指标值），算差值与相对变化；指出上升/下降驱动。严禁把 page/pages/per_page/total/sourceid/lastupdated 等分页信封当对比主体。不要输出 blocks JSON，不要写前端代码。用中文，简洁有据。"
       : "你是数据分析师。只做数据理解，不要输出 blocks JSON，不要写前端代码。用中文，简洁有据。必须基于全部行做统计，禁止只分析前几条或单一品类。",
     prompt: isCompare
       ? [
-          "请对比两份数据，输出：1) 两边字段对齐情况 2) 关键指标的基准值/对比值/差值/变化率 3) 3~5 条变化洞察（谁升谁降、为什么）。",
-          `【用户数据】\n${dataForLlm}`,
+          "请对比两份数据，输出：1) 业务字段对齐（忽略分页元数据）2) 关键业务指标的基准值/对比值/差值/变化率 3) 3~5 条变化洞察（谁升谁降、为什么）。若像 GDP/气温序列，按年份或日期对齐。",
+          `【用户数据】\n${dataForLlm}${goalBlock}`,
         ].join("\n\n")
       : [
           "请阅读用户数据，输出：1) 字段与类型 2) 全量行数与关键统计摘要（分品类/维度） 3) 3~5 条业务洞察。",
-          `【用户数据】\n${dataForLlm}`,
+          `【用户数据】\n${dataForLlm}${goalBlock}`,
         ].join("\n\n"),
   });
   emitStep(writer, 0, "done");
@@ -265,12 +272,12 @@ export async function runHardAgentPipeline(options: {
     prefix: `\n\n${AGENT_STEPS[1].marker}\n`,
     abortSignal,
     system: isCompare
-      ? "你是对比看板设计师。规划「差异叙事」：delta/trend 的 stat、双系列 A/B chart、含差值列的 table、变化 insight；可含 filter；不要 form。说明 series 命名与 colSpan。不要输出最终 JSON。"
+      ? "你是对比看板设计师。规划业务实体对比（国家/城市/品类），不是接口快照 diff：delta/trend 的 stat、双系列 A/B chart、含差值列的 table、变化 insight；可含 filter；不要 form。标题写清对比对象。说明 series 命名与 colSpan。不要输出最终 JSON。"
       : "你是图表/应用设计师。规划「可操作报告」而非静态幻灯片：必须含 filter、可搜索 table、chart、insight；关键 stat 尽量带 filterValue；不要规划 form（数据增删改在数据源页）。说明联动维度词与 colSpan。覆盖全量数据维度，不要只做单一品类样例。不要输出最终 JSON。",
     prompt: [
-      `【分析师结论】\n${analysis.slice(0, 3500)}`,
+      `【分析师结论】\n${analysis.slice(0, 3500)}${goalBlock}`,
       isCompare
-        ? "请给出：对比看板标题、block 列表（类型+标题+图表类型，标出哪些是双系列）、布局思路。"
+        ? "请给出：对比看板标题（体现对比对象，禁止「数据快照差异」）、block 列表（类型+标题+图表类型，标出哪些是双系列）、布局思路。"
         : "请给出：应用标题建议、block 列表（类型+标题+图表类型）、布局思路。",
     ].join("\n\n"),
   });
@@ -290,13 +297,14 @@ export async function runHardAgentPipeline(options: {
       isCompare
         ? "数值必须同时来自 BASELINE 与 COMPARE，禁止只写一侧或编造。"
         : "stat/table/chart 的数值必须来自用户数据全量（如商品总数=全部行数），禁止只写前 4 条样例。",
+      goal ? "若有【用户意图】，布局与指标选择必须优先落实该意图。" : "",
       BLOCKS_JSON_CONTRACT,
       isCompare ? COMPARE_BOARD_CONTRACT : "",
     ]
       .filter(Boolean)
       .join("\n"),
     prompt: [
-      `【用户数据】\n${dataForLlm}`,
+      `【用户数据】\n${dataForLlm}${goalBlock}`,
       `【分析师】\n${analysis.slice(0, 2500)}`,
       `【设计师】\n${design.slice(0, 2500)}`,
       isCompare
@@ -321,9 +329,12 @@ export function parsePipelineIntent(userText: string): {
   mode: "generate" | "iterate";
   userData: string;
   intent?: string;
+  /** 首次生成时的可选使用意图 */
+  userIntent?: string;
   currentSpec?: AppSpec;
 } {
   const intentMatch = userText.match(/用户意图[：:]\s*([\s\S]+)$/);
+  const userGoalMatch = userText.match(/【用户意图】\n([\s\S]+?)(?:\n\n【|$)/);
   const dataMatch = userText.match(/【用户数据】\n([\s\S]+?)(?:\n\n【|$)/);
   const jsonMatch = userText.match(/```json\s*([\s\S]*?)```/);
 
@@ -344,9 +355,15 @@ export function parsePipelineIntent(userText: string): {
     };
   }
 
+  const userIntent = userGoalMatch?.[1]?.trim() || undefined;
+
   if (dataMatch?.[1]) {
-    return { mode: "generate", userData: dataMatch[1].trim() };
+    return {
+      mode: "generate",
+      userData: dataMatch[1].trim(),
+      userIntent,
+    };
   }
 
-  return { mode: "generate", userData: userText };
+  return { mode: "generate", userData: userText, userIntent };
 }

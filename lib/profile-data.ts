@@ -37,6 +37,83 @@ function kindOf(v: unknown): FieldProfile["kind"] {
   return "unknown";
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+/**
+ * World Bank 等常见信封：`[pagingMeta, records[]]`。
+ * 若把整个根数组当行，会把元数据对象和观测数组一起当「行」，对比看板就会去比 page/total。
+ */
+function extractTupleRecords(
+  json: unknown[],
+): Record<string, unknown>[] | null {
+  if (json.length < 2) return null;
+  const meta = json[0];
+  const records = json[1];
+  if (!isPlainObject(meta) || !Array.isArray(records) || !records.length) {
+    return null;
+  }
+  if (!records.every(isPlainObject)) return null;
+  const metaKeys = Object.keys(meta);
+  const looksLikePaging = [
+    "page",
+    "pages",
+    "per_page",
+    "total",
+    "lastupdated",
+    "sourceid",
+  ].some((k) => metaKeys.includes(k));
+  // 二元组且第二段是对象数组：优先当观测表（World Bank / 同类 API）
+  if (json.length === 2 || looksLikePaging) {
+    // World Bank 字段常为 { id, value }，压成标量便于画像与 LLM 对比
+    return records.map((row) => {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(row)) {
+        if (
+          isPlainObject(v) &&
+          "value" in v &&
+          (typeof v.value === "string" ||
+            typeof v.value === "number" ||
+            v.value == null)
+        ) {
+          out[k] = v.value;
+        } else if (!Array.isArray(v) && !(v && typeof v === "object")) {
+          out[k] = v;
+        } else if (isPlainObject(v) && typeof v.id === "string" && !("value" in v)) {
+          out[k] = v.id;
+        }
+      }
+      return out;
+    });
+  }
+  return null;
+}
+
+/** Open-Meteo daily：平行数组 → 按日一行，便于城际对比 */
+function extractOpenMeteoDailyRows(
+  obj: Record<string, unknown>,
+): Record<string, unknown>[] | null {
+  const daily = obj.daily;
+  if (!isPlainObject(daily)) return null;
+  const time = daily.time;
+  if (!Array.isArray(time) || !time.length) return null;
+  const series = Object.entries(daily).filter(
+    ([k, v]) => k !== "time" && Array.isArray(v) && v.length === time.length,
+  );
+  if (!series.length) return null;
+  return time.map((t, i) => {
+    const row: Record<string, unknown> = { date: t };
+    for (const [k, arr] of series) {
+      row[k] = (arr as unknown[])[i];
+    }
+    if (typeof obj.latitude === "number") row.latitude = obj.latitude;
+    if (typeof obj.longitude === "number") row.longitude = obj.longitude;
+    if (typeof obj.timezone === "string") row.timezone = obj.timezone;
+    return row;
+  });
+}
+
 function profileRows(
   rows: Record<string, unknown>[],
 ): FieldProfile[] {
@@ -93,10 +170,20 @@ export function profileUserData(raw: string): DataProfile {
   try {
     const json = JSON.parse(trimmed);
     if (Array.isArray(json)) {
-      const rows = json.filter((x) => x && typeof x === "object") as Record<
-        string,
-        unknown
-      >[];
+      const tupleRows = extractTupleRecords(json);
+      if (tupleRows) {
+        return {
+          format: "json",
+          rowCount: tupleRows.length,
+          fields: profileRows(tupleRows),
+          rowsKey: "[1]",
+          notes: [
+            `元组 API（如 World Bank）：已忽略分页元数据，使用观测数组 ${tupleRows.length} 行`,
+          ],
+        };
+      }
+      // 只要「纯对象行」，排除嵌套数组（避免把 records[] 当成一行）
+      const rows = json.filter(isPlainObject);
       return {
         format: "json",
         rowCount: rows.length,
@@ -109,9 +196,19 @@ export function profileUserData(raw: string): DataProfile {
     }
     if (json && typeof json === "object") {
       const obj = json as Record<string, unknown>;
+      const dailyRows = extractOpenMeteoDailyRows(obj);
+      if (dailyRows) {
+        return {
+          format: "json",
+          rowCount: dailyRows.length,
+          fields: profileRows(dailyRows),
+          rowsKey: "__openmeteo_daily__",
+          notes: [`Open-Meteo daily 已展开为 ${dailyRows.length} 行`],
+        };
+      }
       // 找第一个对象数组字段
       for (const [k, v] of Object.entries(obj)) {
-        if (Array.isArray(v) && v[0] && typeof v[0] === "object") {
+        if (Array.isArray(v) && v[0] && typeof v[0] === "object" && !Array.isArray(v[0])) {
           const rows = v as Record<string, unknown>[];
           return {
             format: "json",
@@ -205,12 +302,18 @@ export function getEditableTable(raw: string): EditableTable | null {
 
     if (profile.format === "json") {
       const json = JSON.parse(raw.trim());
-      if (profile.rowsKey === "root" && Array.isArray(json)) {
-        const rows = json.filter((x) => x && typeof x === "object") as Record<
-          string,
-          unknown
-        >[];
+      if (profile.rowsKey === "[1]" && Array.isArray(json)) {
+        const rows = extractTupleRecords(json);
+        if (!rows) return null;
         return { profile, rows };
+      }
+      if (profile.rowsKey === "__openmeteo_daily__" && isPlainObject(json)) {
+        const rows = extractOpenMeteoDailyRows(json);
+        if (!rows) return null;
+        return { profile, rows };
+      }
+      if (profile.rowsKey === "root" && Array.isArray(json)) {
+        return { profile, rows: json.filter(isPlainObject) };
       }
       if (
         typeof profile.rowsKey === "string" &&
@@ -220,11 +323,7 @@ export function getEditableTable(raw: string): EditableTable | null {
       ) {
         const arr = (json as Record<string, unknown>)[profile.rowsKey];
         if (!Array.isArray(arr)) return null;
-        const rows = arr.filter((x) => x && typeof x === "object") as Record<
-          string,
-          unknown
-        >[];
-        return { profile, rows };
+        return { profile, rows: arr.filter(isPlainObject) };
       }
     }
   } catch {
@@ -277,6 +376,17 @@ export function writeEditableTable(
 
   try {
     if (p.rowsKey === "root") {
+      return JSON.stringify(normalized, null, 2);
+    }
+    if (p.rowsKey === "[1]") {
+      const json = JSON.parse(raw.trim());
+      if (!Array.isArray(json)) return null;
+      const next = json.slice();
+      next[1] = normalized;
+      return JSON.stringify(next, null, 2);
+    }
+    if (p.rowsKey === "__openmeteo_daily__") {
+      // 展开视图只读回简化表，避免破坏平行数组结构
       return JSON.stringify(normalized, null, 2);
     }
     if (typeof p.rowsKey === "string") {

@@ -55,17 +55,24 @@ function useEchartsCdn() {
   return ready;
 }
 
-function rowMatchesFilter(row: Cell[], filter: string) {
-  if (!filter || filter === FILTER_ALL || filter === "全部") return true;
-  return row.some((cell) => String(cell ?? "").includes(filter));
+function textMatchesFilters(text: string, filters: string[]) {
+  if (!filters.length) return true;
+  return filters.some(
+    (f) => f && f !== FILTER_ALL && f !== "全部" && text.includes(f),
+  );
+}
+
+function rowMatchesFilter(row: Cell[], filters: string[]) {
+  if (!filters.length) return true;
+  return row.some((cell) => textMatchesFilters(String(cell ?? ""), filters));
 }
 
 function filterChartOption(
   option: Record<string, unknown>,
   chartType: ChartBlock["chartType"],
-  filter: string,
+  filters: string[],
 ): Record<string, unknown> {
-  if (!filter || filter === FILTER_ALL) return option;
+  if (!filters.length) return option;
   const next = { ...option };
 
   if (chartType === "pie") {
@@ -74,7 +81,7 @@ function filterChartOption(
       const item = s as { data?: { name?: string; value?: unknown }[] };
       if (!Array.isArray(item.data)) return s;
       const filtered = item.data.filter((d) =>
-        String(d.name ?? "").includes(filter),
+        textMatchesFilters(String(d.name ?? ""), filters),
       );
       return { ...item, data: filtered.length ? filtered : item.data };
     });
@@ -87,7 +94,7 @@ function filterChartOption(
 
   const keep = cats
     .map((c, i) => ({ c: String(c), i }))
-    .filter(({ c }) => c.includes(filter));
+    .filter(({ c }) => textMatchesFilters(c, filters));
   if (!keep.length) return next;
 
   next.xAxis = { ...xAxis, data: keep.map((k) => cats[k.i]) };
@@ -174,12 +181,12 @@ function StatBlockView({
 function ChartBlockView({
   block,
   ready,
-  filter,
+  filters,
   onFilter,
 }: {
   block: ChartBlock;
   ready: boolean;
-  filter: string;
+  filters: string[];
   onFilter: (v: string) => void;
 }) {
   const { t } = useI18n();
@@ -192,7 +199,7 @@ function ChartBlockView({
       block.option as Record<string, unknown>,
       block.chartType,
     );
-    const option = filterChartOption(base, block.chartType, filter);
+    const option = filterChartOption(base, block.chartType, filters);
     chart.setOption({
       color: ["#2563eb", "#0d9488", "#4f46e5", "#ea580c"],
       textStyle: { fontFamily: "inherit" },
@@ -207,7 +214,7 @@ function ChartBlockView({
       window.removeEventListener("resize", onResize);
       chart.dispose();
     };
-  }, [block, ready, filter, onFilter]);
+  }, [block, ready, filters, onFilter]);
 
   return (
     <Surface>
@@ -225,12 +232,12 @@ function ChartBlockView({
 function TableBlockView({
   block,
   rows,
-  filterValue,
+  filters,
   onSelectRow,
 }: {
   block: Extract<Block, { type: "table" }>;
   rows: Cell[][];
-  filterValue?: string;
+  filters: string[];
   onSelectRow: (row: Cell[], columns: string[]) => void;
 }) {
   const { t } = useI18n();
@@ -243,10 +250,10 @@ function TableBlockView({
 
   useEffect(() => {
     setPage(0);
-  }, [filterValue, search, rows]);
+  }, [filters, search, rows]);
 
   const processed = useMemo(() => {
-    let list = rows.filter((row) => rowMatchesFilter(row, filterValue || ""));
+    let list = rows.filter((row) => rowMatchesFilter(row, filters));
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter((row) =>
@@ -266,7 +273,7 @@ function TableBlockView({
       });
     }
     return list;
-  }, [rows, filterValue, search, sortCol, sortDir]);
+  }, [rows, filters, search, sortCol, sortDir]);
 
   const totalPages = Math.max(1, Math.ceil(processed.length / pageSize));
   const pageSafe = Math.min(page, totalPages - 1);
@@ -465,12 +472,14 @@ function FormBlockView({
 
 function FilterBlockView({
   block,
-  value,
-  onChange,
+  values,
+  onToggle,
+  onClear,
 }: {
   block: Extract<Block, { type: "filter" }>;
-  value: string;
-  onChange: (v: string) => void;
+  values: string[];
+  onToggle: (v: string) => void;
+  onClear: () => void;
 }) {
   const { t } = useI18n();
   const options = [FILTER_ALL, ...block.options];
@@ -478,25 +487,33 @@ function FilterBlockView({
     <Surface>
       <p className="mb-3 text-sm font-medium text-zinc-800">{block.title}</p>
       <div className="flex flex-wrap gap-2">
-        {options.map((o) => (
-          <button
-            key={o || "__all__"}
-            type="button"
-            onClick={() => onChange(o)}
-            className={cn(
-              "rounded-full px-3 py-1 text-xs font-medium transition",
-              value === o
-                ? "bg-zinc-900 text-white"
-                : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200",
-            )}
-          >
-            {o === FILTER_ALL ? t.all : o}
-          </button>
-        ))}
+        {options.map((o) => {
+          const active =
+            o === FILTER_ALL ? values.length === 0 : values.includes(o);
+          return (
+            <button
+              key={o || "__all__"}
+              type="button"
+              onClick={() =>
+                o === FILTER_ALL || o === "全部" ? onClear() : onToggle(o)
+              }
+              className={cn(
+                "rounded-full px-3 py-1 text-xs font-medium transition",
+                active
+                  ? "bg-zinc-900 text-white"
+                  : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200",
+              )}
+            >
+              {o === FILTER_ALL ? t.all : o}
+            </button>
+          );
+        })}
       </div>
       <p className="mt-3 text-[11px] text-zinc-400">
         {t.fieldDot}
         {block.field}
+        {" · "}
+        {t.filterMultiHint}
       </p>
     </Surface>
   );
@@ -560,11 +577,11 @@ function SparklineBlockView({
 
 function MapBlockView({
   block,
-  filter,
+  filters,
   onFilter,
 }: {
   block: Extract<Block, { type: "map" }>;
-  filter: string;
+  filters: string[];
   onFilter: (v: string) => void;
 }) {
   const { t } = useI18n();
@@ -575,7 +592,7 @@ function MapBlockView({
       <div className="space-y-3">
         {block.points.map((p) => {
           const w = Math.round(((Number(p.value) || 1) / max) * 100);
-          const active = filter === p.name;
+          const active = filters.includes(p.name);
           return (
             <button
               key={p.name}
@@ -584,7 +601,7 @@ function MapBlockView({
                 "w-full space-y-1.5 rounded-xl p-2 text-left transition",
                 active ? "bg-zinc-900 text-white" : "hover:bg-zinc-50",
               )}
-              onClick={() => onFilter(active ? FILTER_ALL : p.name)}
+              onClick={() => onFilter(p.name)}
             >
               <div className="flex justify-between text-sm">
                 <span className={cn("font-medium", active ? "text-white" : "text-zinc-800")}>
@@ -636,7 +653,7 @@ function initTableRows(spec: AppSpec): TableRowsMap {
 export function AppRenderer({ spec }: { spec: AppSpec }) {
   const { t } = useI18n();
   const ready = useEchartsCdn();
-  const [filterValue, setFilterValue] = useState(FILTER_ALL);
+  const [filters, setFilters] = useState<string[]>([]);
   const [tableRows, setTableRows] = useState<TableRowsMap>(() =>
     initTableRows(spec),
   );
@@ -647,12 +664,20 @@ export function AppRenderer({ spec }: { spec: AppSpec }) {
 
   useEffect(() => {
     setTableRows(initTableRows(spec));
-    setFilterValue(FILTER_ALL);
+    setFilters([]);
     setDetail(null);
   }, [spec]);
 
-  const setFilter = (v: string) => {
-    setFilterValue(v === filterValue ? FILTER_ALL : v);
+  const clearFilters = () => setFilters([]);
+
+  const toggleFilter = (v: string) => {
+    if (!v || v === FILTER_ALL || v === "全部") {
+      clearFilters();
+      return;
+    }
+    setFilters((prev) =>
+      prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v],
+    );
   };
 
   const appendRow = (tableId: string, values: Record<string, string>) => {
@@ -696,22 +721,6 @@ export function AppRenderer({ spec }: { spec: AppSpec }) {
         ) : null}
       </div>
 
-      {filterValue ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs">
-          <span className="text-zinc-500">{t.activeFilter}</span>
-          <span className="rounded-full bg-zinc-900 px-2.5 py-0.5 font-medium text-white">
-            {filterValue}
-          </span>
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => setFilterValue(FILTER_ALL)}
-          >
-            {t.clearFilter}
-          </Button>
-        </div>
-      ) : null}
-
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
         {spec.blocks
           .filter((block) => block.type !== "form")
@@ -721,24 +730,24 @@ export function AppRenderer({ spec }: { spec: AppSpec }) {
               <StatBlockView
                 block={block}
                 active={Boolean(
-                  block.filterValue && filterValue === block.filterValue,
+                  block.filterValue && filters.includes(block.filterValue),
                 )}
-                onFilter={setFilter}
+                onFilter={toggleFilter}
               />
             ) : null}
             {block.type === "chart" ? (
               <ChartBlockView
                 block={block}
                 ready={ready}
-                filter={filterValue}
-                onFilter={setFilter}
+                filters={filters}
+                onFilter={toggleFilter}
               />
             ) : null}
             {block.type === "table" ? (
               <TableBlockView
                 block={block}
                 rows={tableRows[block.id] || block.rows}
-                filterValue={filterValue}
+                filters={filters}
                 onSelectRow={(row, columns) => setDetail({ row, columns })}
               />
             ) : null}
@@ -748,8 +757,9 @@ export function AppRenderer({ spec }: { spec: AppSpec }) {
             {block.type === "filter" ? (
               <FilterBlockView
                 block={block}
-                value={filterValue}
-                onChange={setFilterValue}
+                values={filters}
+                onToggle={toggleFilter}
+                onClear={clearFilters}
               />
             ) : null}
             {block.type === "sparkline" ? (
@@ -758,8 +768,8 @@ export function AppRenderer({ spec }: { spec: AppSpec }) {
             {block.type === "map" ? (
               <MapBlockView
                 block={block}
-                filter={filterValue}
-                onFilter={setFilter}
+                filters={filters}
+                onFilter={toggleFilter}
               />
             ) : null}
           </div>

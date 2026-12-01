@@ -42,14 +42,22 @@ function messageText(message: UIMessage | undefined): string {
     .join("");
 }
 
-function buildGeneratePrompt(data: string, skillId: string) {
+function buildGeneratePrompt(
+  data: string,
+  skillId: string,
+  intent?: string,
+) {
   const normalized = normalizeUserData(data);
+  const intentBlock = intent?.trim()
+    ? ["", "【用户意图】", intent.trim()]
+    : [];
   if (skillId === "compare-dashboard") {
     return [
       "请基于以下【基准 BASELINE】与【对比 COMPARE】两份数据，按角色链生成对比看板 blocks JSON（差异指标、双系列图、变化洞察）。",
       "",
       "【用户数据】",
       normalized,
+      ...intentBlock,
     ].join("\n");
   }
   return [
@@ -57,6 +65,7 @@ function buildGeneratePrompt(data: string, skillId: string) {
     "",
     "【用户数据】",
     normalized,
+    ...intentBlock,
   ].join("\n");
 }
 
@@ -334,7 +343,7 @@ export function AtomsStudio({
   const analyzing = status === "submitted" || status === "streaming";
 
   const startGenerate = useCallback(
-    async (raw?: string) => {
+    async (raw?: string, opts?: { intent?: string }) => {
       const payload = (raw ?? data).trim();
       if (!payload) return;
 
@@ -353,7 +362,9 @@ export function AtomsStudio({
       );
       setMessages([]);
 
-      await sendMessage({ text: buildGeneratePrompt(payload, skillId) });
+      await sendMessage({
+        text: buildGeneratePrompt(payload, skillId, opts?.intent),
+      });
     },
     [data, sendMessage, setMessages, skillId],
   );
@@ -615,8 +626,8 @@ export function AtomsStudio({
                   }
                   value={data}
                   onChange={setData}
-                  onGenerate={() => startGenerate()}
-                  onGenerateWithData={(d) => startGenerate(d)}
+                  onGenerate={(opts) => startGenerate(undefined, opts)}
+                  onGenerateWithData={(d, opts) => startGenerate(d, opts)}
                   showShowcase={skillId !== "compare-dashboard"}
                   onLoadShowcase={(d, s) => {
                     setData(d);

@@ -15,11 +15,15 @@ import { SHOWCASE_DATA, SHOWCASE_SPEC } from "@/lib/showcase";
 import type { AppSpec } from "@/lib/parse";
 import { useI18n } from "@/components/I18nProvider";
 
+export type GenerateOptions = {
+  intent?: string;
+};
+
 type DataInputProps = {
   value: string;
   onChange: (value: string) => void;
-  onGenerate: () => void;
-  onGenerateWithData?: (data: string) => void;
+  onGenerate: (opts?: GenerateOptions) => void;
+  onGenerateWithData?: (data: string, opts?: GenerateOptions) => void;
   onLoadShowcase?: (data: string, spec: AppSpec) => void;
   disabled?: boolean;
   showExamples?: boolean;
@@ -50,8 +54,13 @@ export function DataInput({
   const [fileName, setFileName] = useState<string | null>(null);
   const [baseline, setBaseline] = useState("");
   const [compare, setCompare] = useState("");
+  const [intent, setIntent] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const targetRef = useRef<"baseline" | "compare">("baseline");
+
+  const generateOpts = (): GenerateOptions => ({
+    intent: intent.trim() || undefined,
+  });
 
   useEffect(() => {
     if (!isCompare) return;
@@ -121,12 +130,13 @@ export function DataInput({
     ? Boolean(baseline.trim() && compare.trim())
     : Boolean(value.trim());
   const canClear = isCompare
-    ? Boolean(baseline.trim() || compare.trim())
-    : Boolean(value.trim());
+    ? Boolean(baseline.trim() || compare.trim() || intent.trim())
+    : Boolean(value.trim() || intent.trim());
 
   const clearAll = () => {
     if (isCompare) emitCompare("", "");
     else onChange("");
+    setIntent("");
     setFileName(null);
   };
 
@@ -168,8 +178,9 @@ export function DataInput({
                         COMPARE_EXAMPLE.baseline,
                         COMPARE_EXAMPLE.compare,
                       );
-                      if (onGenerateWithData) onGenerateWithData(packed);
-                      else onGenerate();
+                      if (onGenerateWithData)
+                        onGenerateWithData(packed, generateOpts());
+                      else onGenerate(generateOpts());
                     }}
                   >
                     {t.generate}
@@ -219,8 +230,9 @@ export function DataInput({
                           disabled={disabled}
                           onClick={() => {
                             onChange(ex.data);
-                            if (onGenerateWithData) onGenerateWithData(ex.data);
-                            else onGenerate();
+                            if (onGenerateWithData)
+                              onGenerateWithData(ex.data, generateOpts());
+                            else onGenerate(generateOpts());
                           }}
                         >
                           {t.generate}
@@ -353,6 +365,20 @@ export function DataInput({
             />
           </>
         )}
+
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-xs font-medium text-zinc-600">{t.intentLabel}</p>
+            <p className="text-[11px] text-zinc-400">{t.intentHint}</p>
+          </div>
+          <Textarea
+            value={intent}
+            disabled={disabled}
+            onChange={(e) => setIntent(e.target.value)}
+            placeholder={t.intentPlaceholder}
+            className="min-h-[72px] rounded-2xl border-zinc-200 text-xs"
+          />
+        </div>
       </div>
 
       <div className="shrink-0 -mx-3 flex justify-end gap-2 border-t border-[var(--hairline)] bg-white/90 px-3 pt-3 backdrop-blur md:-mx-4 md:px-4">
@@ -367,7 +393,7 @@ export function DataInput({
         <Button
           size="sm"
           disabled={disabled || !canGenerate}
-          onClick={onGenerate}
+          onClick={() => onGenerate(generateOpts())}
         >
           {generateLabel || (isCompare ? t.generateCompare : t.generateApp)}
         </Button>

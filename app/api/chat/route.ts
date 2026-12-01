@@ -92,6 +92,7 @@ export async function POST(req: Request) {
         const result = await runSkill<
           {
             userData: string;
+            userIntent?: string;
             iterate?: { intent: string; currentSpec: AppSpec };
           },
           GenerateReportAppOutput
@@ -99,6 +100,7 @@ export async function POST(req: Request) {
           skillId,
           {
             userData,
+            userIntent: isIterate ? undefined : intent.userIntent,
             iterate: isIterate
               ? {
                   intent: intent.intent || userText,

@@ -4,6 +4,8 @@ import type { SkillDefinition } from "./types";
 
 export type GenerateReportAppInput = {
   userData: string;
+  /** 首次生成可选：用户对数据用法的说明 */
+  userIntent?: string;
   iterate?: { intent: string; currentSpec: AppSpec };
 };
 
@@ -36,6 +38,7 @@ export const generateReportAppSkill: SkillDefinition<
       writer: ctx.writer,
       model: ctx.model,
       userData: input.userData,
+      userIntent: input.userIntent,
       iterate: input.iterate,
       abortSignal: ctx.abortSignal,
     });
