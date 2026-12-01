@@ -38,7 +38,7 @@ LLM_MODEL=deepseek-chat
 # 数据库（Supabase Postgres 连接串）
 DATABASE_URL=postgresql://...
 # 分享链接根域名（不含尾斜杠；不填则用当前页面 origin）
-NEXT_PUBLIC_SHARE_BASE_URL=http://2aae8b04.r27.cpolar.top
+NEXT_PUBLIC_SHARE_BASE_URL=https://2aae8b04.r27.cpolar.top/
 ```
 
 ## 安全红线（违反即返工）

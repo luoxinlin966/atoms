@@ -86,6 +86,8 @@
 | P0 | 稳定公网部署（Vercel + 托管 DB）+ public GitHub | 评测可复现是交付底线 |
 | P0 | 评测集扩样 + 修复成功率看板 | 证明 Agent 闭环质量，而非单次 demo |
 | P1 | 新 Skill：`form → 写回数据`、时间线 / 漏斗等 block | 验证 Skill 注册缝真实可扩 |
+| P1 | LLM 根据用户描述自动识别并选用 Skill | 去掉手动选 Skill；路由层读注册表 `id/goal/input`，意图分类后 `runSkill` |
+| P1 | 建立收费机制 + 支持自定义接入任意 LLM（用户自配） | 按用量/套餐计费；OpenAI 兼容 endpoint + Key/Model 由用户配置，不锁单一供应商 |
 | P1 | 会话级「应用状态」持久化与分享态一致性 | 多轮迭代体验更接近产品 |
 | P2 | 可选接入 LangGraph / 工具调用做硬编排 A/B | 在现有 pipeline 旁路对比，不推翻主路径 |
 | P2 | 鉴权升级（可选登录）与分享权限策略 | 从 Demo 走向可用产品 |
@@ -110,10 +112,14 @@ pnpm eval              # 离线评测（不调 LLM）
 
 | 项 | 内容 |
 |----|------|
-| **可测试在线链接** | `http://2aae8b04.r27.cpolar.top`（cpolar 隧道；若失效请以最新部署地址为准） |
-| **GitHub 源代码（public）** | `【待填写：请将本仓库 push 到 public GitHub 后粘贴 URL】` |
+| **可测试在线链接** | [https://2aae8b04.r27.cpolar.top/](https://2aae8b04.r27.cpolar.top/)（cpolar 隧道；若失效请以最新部署地址为准） |
+| **GitHub 源代码（public）** | [https://github.com/luoxinlin966/atoms](https://github.com/luoxinlin966/atoms) |
 | **本说明文档** | 本文件 / 或文档站副本链接 |
-| **（可选）AI 工具账单** | Cursor 订阅：`【待填写：如 $xx/月】` |  image.png
+| **（可选）AI 工具账单** | Cursor 订阅：`$40/月`；DeepSeek 即买即用（用量见下图） |
+
+**AI 工具用量（TokenTracker）**
+
+<img src="ai-usage.png" alt="AI 工具用量截图" width="900" />
 
 ### 可测试数据集 URL（真实公开接口 / 开放数据，非 mock）
 
@@ -121,15 +127,15 @@ pnpm eval              # 离线评测（不调 LLM）
 
 | 用途 | URL |
 |------|-----|
-| USGS·近一日 M2.5+ 地震 GeoJSON | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson` |
-| USGS·近一月显著地震 GeoJSON | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_month.geojson` |
-| Open-Meteo·北京近 7 日天气 JSON | `https://api.open-meteo.com/v1/forecast?latitude=39.9&longitude=116.4&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&past_days=7&forecast_days=1&timezone=Asia%2FShanghai` |
-| Open-Meteo·上海近 7 日天气 JSON | `https://api.open-meteo.com/v1/forecast?latitude=31.23&longitude=121.47&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&past_days=7&forecast_days=1&timezone=Asia%2FShanghai` |
-| ECB·美元兑主要货币汇率 JSON（Frankfurter） | `https://api.frankfurter.app/latest?from=USD&to=CNY,EUR,JPY,GBP` |
-| World Bank·中国 GDP（按年）JSON | `https://api.worldbank.org/v2/country/CN/indicator/NY.GDP.MKTP.CD?format=json&per_page=60` |
-| World Bank·美国 GDP（按年）JSON | `https://api.worldbank.org/v2/country/US/indicator/NY.GDP.MKTP.CD?format=json&per_page=60` |
-| Gapminder·各国人均寿命/GDP CSV | `https://raw.githubusercontent.com/plotly/datasets/master/gapminderDataFiveYear.csv` |
-| disease.sh·各国 COVID 汇总 JSON | `https://disease.sh/v3/covid-19/countries` |
+| USGS·近一日 M2.5+ 地震 GeoJSON | [https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson) |
+| USGS·近一月显著地震 GeoJSON | [https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_month.geojson](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_month.geojson) |
+| Open-Meteo·北京近 7 日天气 JSON | [https://api.open-meteo.com/v1/forecast?latitude=39.9&longitude=116.4&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&past_days=7&forecast_days=1&timezone=Asia%2FShanghai](https://api.open-meteo.com/v1/forecast?latitude=39.9&longitude=116.4&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&past_days=7&forecast_days=1&timezone=Asia%2FShanghai) |
+| Open-Meteo·上海近 7 日天气 JSON | [https://api.open-meteo.com/v1/forecast?latitude=31.23&longitude=121.47&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&past_days=7&forecast_days=1&timezone=Asia%2FShanghai](https://api.open-meteo.com/v1/forecast?latitude=31.23&longitude=121.47&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&past_days=7&forecast_days=1&timezone=Asia%2FShanghai) |
+| ECB·美元兑主要货币汇率 JSON（Frankfurter） | [https://api.frankfurter.app/latest?from=USD&to=CNY,EUR,JPY,GBP](https://api.frankfurter.app/latest?from=USD&to=CNY,EUR,JPY,GBP) |
+| World Bank·中国 GDP（按年）JSON | [https://api.worldbank.org/v2/country/CN/indicator/NY.GDP.MKTP.CD?format=json&per_page=60](https://api.worldbank.org/v2/country/CN/indicator/NY.GDP.MKTP.CD?format=json&per_page=60) |
+| World Bank·美国 GDP（按年）JSON | [https://api.worldbank.org/v2/country/US/indicator/NY.GDP.MKTP.CD?format=json&per_page=60](https://api.worldbank.org/v2/country/US/indicator/NY.GDP.MKTP.CD?format=json&per_page=60) |
+| Gapminder·各国人均寿命/GDP CSV | [https://raw.githubusercontent.com/plotly/datasets/master/gapminderDataFiveYear.csv](https://raw.githubusercontent.com/plotly/datasets/master/gapminderDataFiveYear.csv) |
+| disease.sh·各国 COVID 汇总 JSON | [https://disease.sh/v3/covid-19/countries](https://disease.sh/v3/covid-19/countries) |
 
 对比看板建议：北京 vs 上海 Open-Meteo；或中国 vs 美国 World Bank GDP。
 
